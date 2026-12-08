@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>발레 동작 분석실</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5f1;color:#302a28;font:16px/1.6 system-ui,sans-serif}
+main{max-width:820px;margin:8vh auto;padding:24px}h1{font:600 clamp(34px,6vw,60px)/1.25 Georgia,serif;letter-spacing:-.07em;margin:0 0 32px}
+section{padding:24px 0;border-top:1px solid #cfc6bf}label,h2{display:block;font-size:18px;font-weight:700;margin:0 0 12px}
+form{display:flex;gap:8px;flex-wrap:wrap}input,button{font:inherit;padding:12px 15px;border-radius:6px}input{flex:1 1 290px;min-width:0;border:1px solid #a59b94}button{border:0;background:#703e50;color:white;cursor:pointer}button:disabled{opacity:.55}
+p{color:#635954}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;font-size:13px}a{color:#703e50}li{margin:8px 0}
+</style>
+<main><h1>발레 동작 분석실</h1>
+<section><label for="url">유튜브 영상 또는 재생목록</label><form id="form"><input type="url" required id="url" placeholder="https://www.youtube.com/…" autocomplete="url"><button id="run">분석 시작</button></form>
+<p id="status" role="status">연결 중…</p><pre id="logs"></pre></section>
+<section><h2>동작 데이터</h2><p id="empty">분석이 끝나면 영상별 JSON과 CSV를 내려받을 수 있습니다.</p><ul id="files"></ul></section></main>
+<script>
+const el = id => document.getElementById(id);
+async function refresh(){
+  const res = await fetch('/status');
+  if (!res.ok) throw Error('분석 상태를 읽을 수 없습니다.');
+  const data = await res.json();
+  el('run').disabled = data.running;
+  el('status').textContent = data.status;
+  el('logs').textContent = data.logs.join('\n');
+  el('empty').hidden = data.files.length > 0;
+  el('files').replaceChildren(...data.files.map(file => {
+    const link = document.createElement('a'), row = document.createElement('li');
+    link.href = file.json; link.textContent = 'JSON';
+    const csv = document.createElement('a');
+    csv.href = file.url; csv.textContent = 'CSV';
+    row.append(file.title + ' · 전체 좌표 ', link, ' / ', csv);
+    const list = document.createElement('ul');
+    for (const motion of file.motions) {
+      const child = document.createElement('li'), download = document.createElement('a');
+      download.href = motion.url; download.textContent = motion.name + '.json · 하위 동작 타임라인';
+      child.append(download); list.append(child);
+    }
+    row.append(list); return row;
+  }));
+}
+el('form').onsubmit = async event => {
+  event.preventDefault(); el('run').disabled = true;
+  try {
+    const res = await fetch('/analyze',{method:'POST',body:el('url').value});
+    if(!res.ok){ alert(await res.text()); }
+    await refresh();
+  } catch { el('status').textContent = '로컬 서버 연결을 확인하세요.'; el('run').disabled = false; }
+};
+async function poll(){
+  try { await refresh(); } catch { el('status').textContent = '로컬 서버 연결을 확인하세요.'; }
+  setTimeout(poll, 2000);
+}
+poll();
+</script></html>
